@@ -712,6 +712,12 @@ dialog{width:min(520px,calc(100vw - 24px));max-height:min(90dvh,820px);border:1p
 .map-top button:hover{background:#ffe67c}
 .property[aria-current=true]{box-shadow:inset 4px 0 #30358c}
 .cluster-pin{border-color:#f6d953}
+.leaflet-marker-icon.list-hover-pin {
+  outline: 3px solid #202441;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px #fff, 0 0 0 7px #f6d953;
+  z-index: 10000 !important;
+}
 @media(max-width:750px){.captain{display:none}.top-counts{margin-left:auto}.top-title{padding-left:7px}}
 
 .map-top{align-items:stretch;flex-wrap:wrap;max-width:calc(100% - 75px)}
@@ -1227,6 +1233,7 @@ return maplibregl$1;
   const statusText = (row) => row.bamStatus || (row.state === "sold" ? "ขายแล้ว" :
     row.state === "rented" ? "ให้เช่าแล้ว" : labels[row.type] || "ไม่ระบุ");
   const photos = new Map();
+  const pinsByProperty = new Map();
   const controls = Object.fromEntries(["search", "status", "province", "price", "sort"].map(id => [id, get(id)]));
   controls.provider = get("provider");
   controls.propertyType = get("property-type");
@@ -1236,6 +1243,7 @@ return maplibregl$1;
   let matched = [], visible = [], limit = 32, selected = null, photoIndex = 0, map, markers, bounds;
   let programmaticMove = false;
   let wasOpenedFrom = null;
+  let highlightedPin;
 
   get("total").textContent = number.format(records.length);
   get("with-pins").textContent = number.format(records.filter(row => row.lat !== null && row.lng !== null).length);
@@ -1249,8 +1257,17 @@ return maplibregl$1;
     row.id, `${row.id} ${row.title} ${row.address} ${row.province}`.normalize("NFC").toLocaleLowerCase("th"),
   ]));
 
+  function highlightPin(row) {
+    const pin = pinsByProperty.get(row);
+    const element = pin ? markers.getVisibleParent(pin)?.getElement() : null;
+    highlightedPin?.classList.remove("list-hover-pin");
+    element?.classList.add("list-hover-pin");
+    highlightedPin = element;
+  }
+
   function renderCards() {
     const cards = get("cards");
+    highlightPin();
     cards.replaceChildren();
     if (!visible.length) cards.append(make("p", "empty", viewport.checked ?
       "ไม่พบทรัพย์ในขอบเขตแผนที่นี้" : "ไม่พบทรัพย์ที่ตรงกับตัวกรอง"));
@@ -1275,6 +1292,8 @@ return maplibregl$1;
         button.append(cover);
       }
       button.append(top, make("h3", "", row.title), make("p", "card-location", row.place || row.address), footer);
+      button.addEventListener("mouseenter", () => highlightPin(row));
+      button.addEventListener("mouseleave", () => highlightPin());
       button.addEventListener("click", () => showDetails(row, true));
       buffer.append(button);
     }
@@ -1298,9 +1317,11 @@ return maplibregl$1;
   function renderPins() {
     if (!map) return;
     markers.clearLayers();
+    pinsByProperty.clear();
     const pinned = matched.filter(row => row.lat !== null && row.lng !== null);
     bounds = L.latLngBounds(pinned.map(row => [row.lat, row.lng]));
-    markers.addLayers(pinned.map(makeMarker));
+    for (const row of pinned) pinsByProperty.set(row, makeMarker(row));
+    markers.addLayers([...pinsByProperty.values()]);
   }
 
   function renderVisible() {
